@@ -1,4 +1,4 @@
-Questions:
+Questions - After day 3:
 
 Q1- Percentage: maxSurge / maxUnavailable / CPU - Rounds?
 - maxSurge / maxUnavailable
@@ -32,3 +32,14 @@ spec:
 manually with shell command:
 kubectl rollout status deployment/web --timeout=30s || kubectl rollout undo deployment/web
 
+Q4 - Ingress Annotations vs Gateway API
+- An Ingress resource is a Kubernetes API object that defines rules for routing incoming HTTP and HTTPS traffic to Services inside a Kubernetes cluster.
+- An Ingress controller is the component responsible for implementing those rules. It watches Ingress resources and configures a reverse proxy or load balancer to handle incoming traffic accordingly.
+- ingress-nginx Ingress Controller: 2017 - Retired march 2026
+Architecture & scope: The project's monolithic model and heavy reliance on custom snippets became hard to harden long-term.
+- Traefik (fastest Ingress bridge): Useful if you want a shorter cutover using its NGINX-compatible provider/annotation mapping and compatible with Gateway API.
+- Gateway API is an official Kubernetes project focused on L4 and L7 routing. It represents the next generation of Kubernetes Ingress, load balancing, and service mesh APIs.
+* Role-oriented, so different teams can manage different parts of the configuration
+* Portable, so common routing behavior is not tied to one vendor
+* Expressive, so advanced routing is represented by typed fields instead of annotations
+* Extensible, so implementations can add capabilities at the appropriate layer
