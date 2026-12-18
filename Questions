@@ -1,4 +1,4 @@
-Questions - After day 3:
+Questions: --- After Day 4
 
 Q1- Percentage: maxSurge / maxUnavailable / CPU - Rounds?
 - maxSurge / maxUnavailable
@@ -43,3 +43,85 @@ Architecture & scope: The project's monolithic model and heavy reliance on custo
 * Portable, so common routing behavior is not tied to one vendor
 * Expressive, so advanced routing is represented by typed fields instead of annotations
 * Extensible, so implementations can add capabilities at the appropriate layer
+
+Q5 - How to configure Pods? Best configuration strategy for CPU and Memory?
+- Do not choose CPU and memory requests and limits based on guesswork. Measure application behaviour under realistic workloads, establish a baseline, understand peak demand, and then configure Kubernetes according to the application's characteristics and business requirements.
+- There is no single CPU or memory configuration that is optimal for every application. A Java application, an NGINX web server, a database and a batch-processing job have very different resource profiles.
+- Kubernetes has two main resource settings for CPU and memory:
+ * Requests: the resources Kubernetes uses when deciding where to schedule a Pod.
+ * Limits: the maximum resource consumption allowed by the container runtime.
+   > A request is not a guaranteed reservation of exclusive physical CPU or RAM. It is a scheduling commitment and is used in resource accounting. CPU requests influence relative CPU shares under contention; memory requests influence scheduling and eviction decisions.
+   > A limit has different behaviour depending on the resource:
+     ~ CPU: Used for scheduling and relative CPU allocation ; CPU throttling when the container exceeds its allowed quota
+     ~ Memory: Used for scheduling and eviction decisions ; Container can be terminated with OOMKilled if it exceeds the limit
+- Example:
+resources:
+  requests:
+    cpu: "500m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "1Gi"
+- This means:
+  * Kubernetes schedules the Pod considering 500 millicores of CPU.
+  * Kubernetes schedules the Pod considering 512 MiB of memory.
+  * The container can use up to 1 CPU core, subject to availability.
+  * The container can use up to 1 GiB of memory.
+- How do we decide the correct requests and limits?
+  1. Measure the application - Collect CPU and memory usage during normal operation, peak traffic, startup, batch processing and stressful conditions.
+  2. Establish the baseline - Identify typical usage, sustained usage and peak usage. Do not size only from an idle application.
+  3. Set requests - Choose requests that reflect the resources the application normally needs to operate reliably.
+  4. Set limits - Decide how much temporary or sustained resource consumption the application can safely tolerate.
+  5. Test and adjust - Monitor throttling, OOM kills, latency, throughput and scheduling. Revise the values as the application evolves.
+- Practical Example 1:
+     typical usage ; Sustained busy period ; Short peak ; Startup peak
+     250m 350M       400m 480Mi              800m 650Mi   900m 700Mi
+- Configuration
+resources:
+  requests:
+    cpu: "400m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "768Mi"
+- Why?
+ * CPU request of 400m reflects sustained demand.
+ * CPU limit of 1 allows the application to use more CPU during a peak, when available.
+ * Memory request of 512Mi is close to sustained demand.
+ * Memory limit of 768Mi provides some headroom above the observed 700Mi startup peak.
+- How much margin should we add?
+ * There is no official Kubernetes rule saying that every application should have 20%, 30% or 50% extra memory.
+ * Margins depend on variability and risk:
+  > Application behaviour - Initial sizing approach
+  > Stable, predictable workload - Request near measured sustained demand
+  > Variable workload - Request near a representative high-demand level
+  > Bursty CPU workload - Allow CPU limit headroom if appropriate
+  > Memory-intensive application - Provide sufficient memory headroom to avoid OOM kills
+  > Critical application - Validate under stress and failure scenarios, with capacity reserved for recovery
+           Memory headroom = Memory limit - Expected peak memory
+- Different application types need different configurations:
+* Web servers and reverse proxies- Examples: NGINX, Apache, frontend services.
+ > Often relatively low memory consumption.
+ > CPU demand increases with traffic, TLS processing and compression.
+ > May benefit from horizontal scaling.
++ Typical starting point: modest request, some CPU headroom, memory limit based on measured peak.
+* Java applications and microservices - Examples: Spring Boot, application servers.
+ > Memory includes heap, metaspace, thread stacks and native memory.
+ > Startup can be resource-intensive.
+ > Garbage collection can create CPU spikes.
++ The Java heap must fit inside the container memory budget, leaving room for non-heap and native allocations. Monitor actual container memory, not only heap usage.
+* Databases - Examples: PostgreSQL, MySQL.
+> Memory is important for caching and query performance.
+> CPU demand varies with concurrent queries.
+> Storage I/O and persistent volumes are equally important.
++ Avoid arbitrary low memory limits. Understand the database cache, connection pool and workload before deciding. Stateful databases also need storage capacity, backup and recovery planning.
+* Batch processing and data pipelines- Examples: ETL, report generation, scheduled processing.
+> CPU and memory demand can be highly variable.
+> Jobs may run for a limited time.
+> Concurrency can cause resource contention.
++ Use appropriate requests and limits, control parallelism, and consider Jobs and CronJobs. Avoid allowing too many large jobs to run simultaneously.
+* AI and machine learning workloads
+- CPU, memory and GPU requirements depend heavily on the model.
+- Model loading can create large memory peaks.
+- GPU resources require device plugins and appropriate scheduling configuration.
++ Test model loading and inference under realistic concurrency. CPU and memory sizing alone is insufficient for GPU workloads.
